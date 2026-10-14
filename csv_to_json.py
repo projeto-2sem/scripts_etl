@@ -1,9 +1,19 @@
 import boto3
 import csv
 import json
+import mysql.connector
 
 s3_resource = boto3.resource("s3")
 s3_client = boto3.client("s3", region_name="us-east-1")
+
+conexao = mysql.connector.connect(
+    host="localhost",
+    user="sentry",
+    password="urubu100",
+    database="db_sentry"
+)
+
+cursor = conexao.cursor()
 
 objetos = list(s3_resource.Bucket("bucket-sentry").objects.filter(Prefix="silver/"))
 
@@ -22,6 +32,15 @@ s3_resource.Bucket("bucket-sentry").download_file(
 
 dados = []
 
+mac = dados[0]["mac"]
+
+cursor.execute("SELECT id_empresa, id_servidor FROM servidor WHERE mac = %s",(mac,))
+
+ids = cursor.fetchone()
+
+id_empresa = ids[0]
+id_servidor = ids[1]
+
 with open(nome_arquivo, "r", encoding="utf-8") as arquivo:
     leitor = csv.DictReader(arquivo, delimiter=";")
 
@@ -36,7 +55,7 @@ with open(nome_json, "w", encoding="utf-8") as arquivo:
 s3_client.upload_file(
     nome_json,
     "bucket-sentry",
-    "gold/" + nome_json
+    "gold/" + id_empresa +"/"+id_servidor + "/"+ nome_json
 )
 
 print("Arquivo JSON enviado para a Gold:", nome_json)
