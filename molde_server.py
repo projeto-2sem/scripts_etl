@@ -203,7 +203,7 @@ for i in range(10):
 nome = date_time_name + ".csv"
 s3_client.upload_file(
     nome,
-    "bucket-sentry",
+    "amzn-datalake-medalion-sentry",
     "bronze/" + nome
 )
     

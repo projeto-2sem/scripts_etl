@@ -5,7 +5,7 @@ from datetime import datetime
 s3_resource = boto3.resource("s3")
 s3_client = boto3.client("s3", region_name="us-east-1")
 
-objetos = list(s3_resource.Bucket('bucket-sentry').objects.filter(Prefix="bronze/"))
+objetos = list(s3_resource.Bucket('amzn-datalake-medalion-sentry').objects.filter(Prefix="bronze/"))
 
 if not objetos:
     print("Nenhum arquivo encontrado na Bronze.")
@@ -15,7 +15,7 @@ obj_mais_recente = max(objetos, key=lambda obj: obj.last_modified)
 
 nome_arquivo = obj_mais_recente.key.split("/")[-1]
 
-s3_resource.Bucket('bucket-sentry').download_file(
+s3_resource.Bucket('amzn-datalake-medalion-sentry').download_file(
     obj_mais_recente.key,
     nome_arquivo
 )
@@ -81,7 +81,7 @@ with open("tratado_" + nome_arquivo, "w", newline="", encoding="utf-8") as arqui
     escritor.writerows(dados_tratados)
 
 
-s3_resource.Bucket('bucket-sentry').upload_file(
+s3_resource.Bucket('amzn-datalake-medalion-sentry').upload_file(
     "tratado_" + nome_arquivo,
-    "silver/" + nome_arquivo
+    "prata/" +"tratado_" + nome_arquivo
 )
