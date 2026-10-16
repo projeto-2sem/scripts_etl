@@ -68,7 +68,7 @@ with open(nome_arquivo, "r", encoding="utf-8") as arquivo:
         if linha[2].strip() == "" or linha[2].strip().lower() == "null":
             continue
 
-        for valor in linha[3:]:
+        for valor in linha[3:-5]:
             if validar_valor(valor) == False:
                 break
         else:
