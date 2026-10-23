@@ -56,14 +56,11 @@ def buscar_limites(mac):
     cursor = conexao.cursor()
 
     cursor.execute("""
-        SELECT tm.apelido, sm.limite
-        FROM servidor s
-        JOIN servidor_medicao sm
-            ON s.idServidor = sm.servidorId
-        JOIN tipo_medicao tm
-            ON sm.tipoMedicaoId = tm.idTipoMedicao
-        WHERE s.mac = %s
-        AND sm.ativo = 1
+        SELECT srv_me.parametro 
+        FROM servidor srv
+        JOIN servidor_mediacao srv_me 
+        ON srv_me.servidorId = srv.idServidor
+        WHERE srv.mac = %s 
     """, (mac,))
 
     resultados = cursor.fetchall()
