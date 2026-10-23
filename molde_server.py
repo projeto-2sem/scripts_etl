@@ -4,7 +4,7 @@ import socket
 import csv
 import time
 from datetime import datetime
-
+import platform
 import boto3
 
 s3_client = boto3.client("s3", region_name="us-east-1")
@@ -73,9 +73,9 @@ def cpu_functions():
 
     return {
         "cpu_percent": cpu_percent,
-        "cpu_user": cpu_time.user,
-        "cpu_system": cpu_time.system,
-        "cpu_idle": cpu_time.idle,
+        # "cpu_user": cpu_time.user,
+        # "cpu_system": cpu_time.system,
+        # "cpu_idle": cpu_time.idle,
 
         # CONTAS DA CPU
         "cpu_cores": psutil.cpu_count(logical=False),
@@ -91,31 +91,39 @@ def bytes_para_gb(value):
 # TUDO SOBRE MEMÓRIA RAM
 def memory_functions():
     memory = psutil.virtual_memory()
-    swap = psutil.swap_memory()
+    # swap = psutil.swap_memory()
 
     return {
         "memory_total_gb": bytes_para_gb(memory.total),
-        "memory_available": bytes_para_gb(memory.available),
-        "memory_used": bytes_para_gb(memory.used),
+        # "memory_available": bytes_para_gb(memory.available),
+        # "memory_used": bytes_para_gb(memory.used),
         "memory_percent": memory.percent,
 
         # MEMÓRIA SWAP
-        "swap_used": bytes_para_gb(swap.used),
-        "swap_percent": swap.percent
+        # "swap_used": bytes_para_gb(swap.used),
+        # "swap_percent": swap.percent
     }
 
 
 # TUDO SOBRE DISCO
 def disk_functions():
+    sistema = platform.system()
+    caminho = "/"
+    if(sistema == "Windows"):
+        caminho = "C://"
+    
+    
     disk = psutil.disk_io_counters()
-
+    usage = psutil.disk_usage(caminho)
+    
     return {
-        "disk_write_time": disk.write_time,
-        "disk_read_time": disk.read_time,
-        "disk_read_bytes": bytes_para_gb(disk.read_bytes),
-        "disk_write_bytes": bytes_para_gb(disk.write_bytes),
-        "disk_read_count": disk.read_count,
-        "disk_write_count": disk.write_count
+        # "disk_write_time": disk.write_time,
+        # "disk_read_time": disk.read_time,
+        # "disk_read_bytes": bytes_para_gb(disk.read_bytes),
+        # "disk_write_bytes": bytes_para_gb(disk.write_bytes),
+        # "disk_read_count": disk.read_count,
+        # "disk_write_count": disk.write_count,
+        "disk_usage": usage.percent
     }
 
 
@@ -128,8 +136,8 @@ def network_functions():
         "net_bytes_sent": bytes_para_gb(network.bytes_sent),
 
         # ERROS DE REDE
-        "net_errors_in": network.errin,
-        "net_errors_out": network.errout,
+        # "net_errors_in": network.errin,
+        # "net_errors_out": network.errout,
 
         # PACOTES DESCARTADOS
         "net_drops_in": network.dropin,

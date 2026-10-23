@@ -11,7 +11,7 @@ s3_client = boto3.client("s3", region_name="us-east-1")
 conexao = mysql.connector.connect(
     host="localhost",
     user="root",
-    password="SUA_SENHA",
+    password="senha",
     database="sentry"
 )
 
