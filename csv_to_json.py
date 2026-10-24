@@ -38,10 +38,42 @@ cursor.execute(
     (mac,)
 )
 
+def buscar_limites(mac):
+    cursor = conexao.cursor()
+
+    cursor.execute("""
+        SELECT tm.apelido, sm.limiteAtencao, sm.limiteCritico
+        FROM servidor_medicao sm
+        JOIN servidor srv
+        ON sm.servidorId = srv.idServidor
+        JOIN tipo_medicao tm
+        ON sm.tipoMedicaoId = tm.idTipoMedicao
+        WHERE srv.mac = %s
+    """, (mac,))
+
+    resultados = cursor.fetchall()
+    cursor.close()
+
+    limites = {}
+
+    for resultado in resultados:
+        nome = resultado[0]
+        limite_atencao = resultado[1]
+        limite_critico = resultado[2]
+
+        limites[nome] = {
+            "atencao": limite_atencao,
+            "critico": limite_critico
+        }
+
+    return limites
+
 ids = cursor.fetchone()
 
 id_empresa = ids[0]
 id_servidor = ids[1]
+
+limites = buscar_limites(mac)
 
 for linha in dados:
     recebidos = float(linha["net_bytes_recv"])
@@ -53,6 +85,46 @@ for linha in dados:
         linha["network_receive_percentage"] = round(recebidos / total * 100, 2)
     else:
         linha["network_receive_percentage"] = 0
+        
+    if "cpu" in limites:
+        cpu = float(linha["cpu_percent"])
+
+        if cpu >= limites["cpu"]["critico"]:
+            linha["alerta_cpu"] = 2
+        elif cpu >= limites["cpu"]["atencao"]:
+            linha["alerta_cpu"] = 1
+        else:
+            linha["alerta_cpu"] = 0
+
+    if "ram" in limites:
+        ram = float(linha["memory_percent"])
+
+        if ram >= limites["ram"]["critico"]:
+            linha["alerta_ram"] = 2
+        elif ram >= limites["ram"]["atencao"]:
+            linha["alerta_ram"] = 1
+        else:
+            linha["alerta_ram"] = 0
+
+    if "disco" in limites:
+        disco = float(linha["disk_usage"])
+
+        if disco >= limites["disco"]["critico"]:
+            linha["alerta_disco"] = 2
+        elif disco >= limites["disco"]["atencao"]:
+            linha["alerta_disco"] = 1
+        else:
+            linha["alerta_disco"] = 0
+            
+    if "rede" in limites:
+        porcentagem = linha["rede"]
+
+        if porcentagem <= limites["rede"]["critico"]:
+            linha["alerta_rede"] = 2
+        elif porcentagem <= limites["rede"]["atencao"]:
+            linha["alerta_rede"] = 1
+        else:
+            linha["alerta_rede"] = 0
 
 nome_arquivo = arquivo_mais_recente.key.split("/")[-1].replace(".csv", ".json")
 

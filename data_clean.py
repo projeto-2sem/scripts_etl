@@ -52,24 +52,6 @@ def validar_valor(valor):
     except ValueError:
         return False
 
-def buscar_limites(mac):
-    cursor = conexao.cursor()
-
-    cursor.execute("""
-        SELECT srv_me.parametro 
-        FROM servidor srv
-        JOIN servidor_mediacao srv_me 
-        ON srv_me.servidorId = srv.idServidor
-        WHERE srv.mac = %s 
-    """, (mac,))
-
-    resultados = cursor.fetchall()
-    cursor.close()
-
-    return dict(resultados)
-
-
-
 with open(nome_arquivo, "r", encoding="utf-8") as arquivo:
     leitor = csv.reader(arquivo, delimiter=";")
     cabecalho = next(leitor)
@@ -108,16 +90,6 @@ with open(nome_arquivo, "r", encoding="utf-8") as arquivo:
                 porcentagem = 0
 
             linha.append(porcentagem)
-            
-            limites = buscar_limites(linha[1])
-
-            cpu = float(linha[3])
-            ram = float(linha[7])
-            disco = float(linha[8])
-
-            linha.append(cpu > limites["cpu_percent"])
-            linha.append(ram > limites["memory_percent"])
-            linha.append(disco > limites["disk_usage"])
 
             dados_tratados.append(linha)
 
