@@ -8,6 +8,7 @@ import platform
 import boto3
 import subprocess
 import re
+import pynvml
 
 s3_client = boto3.client("s3", region_name="us-east-1")
 
@@ -65,10 +66,16 @@ def cpu_functions():
     cpu_percent = psutil.cpu_percent(interval=1)
     cpu_time = psutil.cpu_times()
 
+    pynvml.nvmlInit()
+    gpu = pynvml.nvmlDeviceGetHandleByIndex(0)
+    uso = pynvml.nvmlDeviceGetUtilizationRates(gpu)
+    pynvml.nvmlShutdown()
+
     return {
-        "cpu_percent": cpu_percent,
-        "cpu_cores": psutil.cpu_count(logical=False),
-        "cpu_threads": psutil.cpu_count(logical=True),
+        "cpu_percent": cpu_percent, #em porcentagem
+        "cpu_cores": psutil.cpu_count(logical=False), #quantidade
+        "cpu_threads": psutil.cpu_count(logical=True), #quantidade
+        "gpu_percent": uso.gpu #em porcentagem
     }
 
 
@@ -80,10 +87,13 @@ def bytes_para_gb(value):
 # TUDO SOBRE MEMÓRIA RAM
 def memory_functions():
     memory = psutil.virtual_memory()
+    swap = psutil.swap_memory()
 
     return {
-        "memory_total_gb": bytes_para_gb(memory.total),
-        "memory_percent": memory.percent,
+        "memory_total_gb": bytes_para_gb(memory.total), #gb
+        "memory_percent": memory.percent, #porcentagem
+        "swap_total": swap.total, #bytes
+        "swap_percent": swap.percent #porcentagem
     }
 
 
@@ -95,9 +105,13 @@ def disk_functions():
         caminho = "C://"
 
     usage = psutil.disk_usage(caminho)
+    io = psutil.disk_io_counters()
 
     return {
-        "disk_usage": usage.percent
+        "disk_usage": usage.percent, #porcentagem
+        "disk_total": usage.total, #bytes
+        "disk_read_time": io.read_time, #milissegundos
+        "disk_write_time": io.write_time #milissegundos
     }
 
 
