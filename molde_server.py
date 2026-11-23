@@ -8,7 +8,12 @@ import platform
 import boto3
 import subprocess
 import re
-import pynvml
+
+try:
+    import pynvml
+    HAS_PYNVML = True
+except ImportError:
+    HAS_PYNVML = False
 
 s3_client = boto3.client("s3", region_name="us-east-1")
 
@@ -17,7 +22,7 @@ date_time_name = datetime.now().strftime("%Y-%m-%d-%H-%M-%S")
 
 # MAC ADDRESS
 def info_machine():
-    return {"mac": get_mac_address(), "hostname": socket.gethostname()}
+    return {"mac": get_mac_address().lower(), "hostname": socket.gethostname()}
 
 
 # TOP 5 PROCESSOS (CPU)
@@ -62,20 +67,35 @@ def process_function():
 
 
 # TUDO SOBRE CPU
+
+
+
+
+def obter_gpu_percent():
+    if not HAS_PYNVML:
+        return 0.0
+    try:
+        pynvml.nvmlInit()
+        gpu = pynvml.nvmlDeviceGetHandleByIndex(0)
+        uso = pynvml.nvmlDeviceGetUtilizationRates(gpu)
+        return float(uso.gpu)
+    except Exception:
+        return 0.0
+    finally:
+        try:
+            pynvml.nvmlShutdown()
+        except Exception:
+            pass
+        
+        
 def cpu_functions():
     cpu_percent = psutil.cpu_percent(interval=1)
-    cpu_time = psutil.cpu_times()
-
-    pynvml.nvmlInit()
-    gpu = pynvml.nvmlDeviceGetHandleByIndex(0)
-    uso = pynvml.nvmlDeviceGetUtilizationRates(gpu)
-    pynvml.nvmlShutdown()
 
     return {
-        "cpu_percent": cpu_percent, #em porcentagem
-        "cpu_cores": psutil.cpu_count(logical=False), #quantidade
-        "cpu_threads": psutil.cpu_count(logical=True), #quantidade
-        "gpu_percent": uso.gpu #em porcentagem
+        "cpu_percent": cpu_percent,
+        "cpu_cores": psutil.cpu_count(logical=False),
+        "cpu_threads": psutil.cpu_count(logical=True),
+        "gpu_percent": obter_gpu_percent(),
     }
 
 
@@ -201,9 +221,8 @@ for i in range(10):
         **processos_cpu
     }
 
-    with open("./" + date_name + ".csv" if 'date_name' in locals() else "./" + date_time_name + ".csv", "a", newline="") as csv_file:
         # Nota: Usamos date_time_name definido no início para manter o nome do arquivo consistente
-        pass
+        
 
     with open("./" + date_time_name + ".csv", "a", newline="") as csv_file:
         writer = csv.DictWriter(csv_file, fieldnames=dados.keys(), delimiter=";")
