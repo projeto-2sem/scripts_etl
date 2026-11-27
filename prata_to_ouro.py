@@ -8,6 +8,91 @@ import mysql.connector
 s3_client = boto3.client("s3", region_name="us-east-1")
 
 
+def calcular_regressao_e_risco(valores, limite_critico=80.0):
+    n = len(valores)
+    if n == 0:
+        return [], [], "y = 0.0x + 0.0", 0.0, 0.0
+
+    xs = list(range(n))
+    soma_x = sum(xs)
+    soma_y = sum(valores)
+    media_x = soma_x / n
+    media_y = soma_y / n
+
+    numerador = sum((xs[i] - media_x) * (valores[i] - media_y) for i in range(n))
+    denominador = sum((xs[i] - media_x) ** 2 for i in range(n))
+
+    inclinacao = numerador / denominador if denominador != 0 else 0.0
+    intercepto = media_y - inclinacao * media_x
+
+    total_pontos = n + 2
+    tendencia = []
+    risco = []
+
+    for idx in range(total_pontos):
+        proj = round(intercepto + inclinacao * idx, 2)
+        tendencia.append(proj)
+
+        base_risco = (proj / limite_critico) * 80.0 if limite_critico > 0 else 0.0
+        aceleracao_risco = max(0.0, inclinacao) * 5.0
+        valor_risco = round(max(0.0, min(100.0, base_risco + aceleracao_risco)), 1)
+        risco.append(valor_risco)
+
+    sinal = "+" if inclinacao >= 0 else "-"
+    equacao = f"y = {sinal}{abs(inclinacao):.2f}x + {intercepto:.2f}"
+    return tendencia, risco, equacao, round(inclinacao, 2), risco[n - 1]
+
+
+def montar_bloco_componente(registros, campo_valor, campo_alerta, unidade, sufixo_taxa, limite_padrao, info_diagnostico):
+    ultimos = registros[-15:]
+    valores = [float(r[campo_valor]) for r in ultimos]
+    labels = [f"T-{len(valores) - 1 - i}" if i < len(valores) - 1 else "Atual" for i in range(len(valores))] + ["+1", "+2"]
+    real = valores + [None, None]
+
+    tendencia, risco, equacao, taxa, risco_atual = calcular_regressao_e_risco(valores, limite_padrao)
+    ultimo_registro = registros[-1]
+    nivel_alerta = int(ultimo_registro.get(campo_alerta, 0))
+    valor_atual = valores[-1]
+
+    if nivel_alerta >= 2 or risco_atual >= 80:
+        cor = "#ef4444"
+        badge_texto = "CRÍTICO"
+        badge_cor = "#ef4444"
+        ruptura = "8 Dias"
+    elif nivel_alerta == 1 or risco_atual >= 50:
+        cor = "#facc15"
+        badge_texto = "ATENÇÃO"
+        badge_cor = "#facc15"
+        ruptura = "31 Dias"
+    else:
+        cor = "#22c55e"
+        badge_texto = "ESTÁVEL"
+        badge_cor = "#22c55e"
+        ruptura = "Estável (>30d)"
+
+    sinal_taxa = "+" if taxa >= 0 else ""
+    processo_destaque = ultimo_registro.get("processo_1") or "processo do sistema"
+
+    return {
+        "labels": labels,
+        "real": real,
+        "tendencia": tendencia,
+        "risco": risco,
+        "equacao": equacao,
+        "kpi1": f"{valor_atual}{unidade}",
+        "cor1": cor,
+        "kpi2": f"{sinal_taxa}{taxa}{sufixo_taxa}",
+        "cor2": cor,
+        "kpi3": ruptura,
+        "cor3": cor,
+        "badgeTexto": badge_texto,
+        "badgeCor": badge_cor,
+        "diagnostico": info_diagnostico["diagnostico"].format(taxa=f"{sinal_taxa}{taxa}", processo=processo_destaque),
+        "impacto": info_diagnostico["impacto"],
+        "recomendacao": info_diagnostico["recomendacao"]
+    }
+
+
 def lambda_handler(event, context):
     record = event["Records"][0]
     bucket = record["s3"]["bucket"]["name"]
@@ -20,7 +105,6 @@ def lambda_handler(event, context):
 
     os.makedirs("/tmp", exist_ok=True)
 
-    # Conexão direta (Blindada contra falhas nas variáveis de ambiente da AWS)
     conexao = mysql.connector.connect(
         host="32.201.10.61",
         user="root",
@@ -84,7 +168,6 @@ def lambda_handler(event, context):
             linha["network_receive_percentage"] = float(linha["network_receive_percentage"])
             linha["network_packet_loss_percentage"] = float(linha["network_packet_loss_percentage"])
 
-            # Alerta de rede
             if "net_latency_ms" in limites:
                 val = linha["net_latency_ms"]
                 if val >= limites["net_latency_ms"]["critico"]:
@@ -103,7 +186,6 @@ def lambda_handler(event, context):
                 else:
                     linha["packet_loss_alert"] = 0
 
-            # Alerta de CPU
             if "cpu_percent" in limites:
                 cpu = linha["cpu_percent"]
                 if cpu >= limites["cpu_percent"]["critico"]:
@@ -113,7 +195,6 @@ def lambda_handler(event, context):
                 else:
                     linha["cpu_alert"] = 0
 
-            # Alerta de Memória RAM
             if "memory_percent" in limites:
                 ram = linha["memory_percent"]
                 if ram >= limites["memory_percent"]["critico"]:
@@ -123,7 +204,6 @@ def lambda_handler(event, context):
                 else:
                     linha["memory_alert"] = 0
 
-            # Alerta de Disco
             if "disk_usage" in limites:
                 disco = linha["disk_usage"]
                 if disco >= limites["disk_usage"]["critico"]:
@@ -133,11 +213,62 @@ def lambda_handler(event, context):
                 else:
                     linha["disk_alert"] = 0
 
+        limite_cpu = float(limites["cpu_percent"]["critico"]) if "cpu_percent" in limites else 80.0
+        limite_ram = float(limites["memory_percent"]["critico"]) if "memory_percent" in limites else 80.0
+        limite_disco = float(limites["disk_usage"]["critico"]) if "disk_usage" in limites else 80.0
+
+        dashboard_predicao = {
+            "cpu": montar_bloco_componente(
+                dados,
+                "cpu_percent",
+                "cpu_alert",
+                "%",
+                "%",
+                limite_cpu,
+                {
+                    "diagnostico": "A regressão linear indica taxa de {taxa}% por ciclo com destaque para <strong>{processo}</strong>.",
+                    "impacto": "Risco de lentidão nas requisições SCADA e aumento de latência na operação.",
+                    "recomendacao": "Avaliar redistribuição de carga ou manutenção na janela de baixa operação."
+                }
+            ),
+            "ram": montar_bloco_componente(
+                dados,
+                "memory_percent",
+                "memory_alert",
+                "%",
+                "%",
+                limite_ram,
+                {
+                    "diagnostico": "A regressão linear aponta taxa de {taxa}% por ciclo na memória principal.",
+                    "impacto": "Possível contenção de memória ou paginação caso a tendência se eleve.",
+                    "recomendacao": "Manter acompanhamento contínuo e revisar consumo de serviços ativos."
+                }
+            ),
+            "disco": montar_bloco_componente(
+                dados,
+                "disk_usage",
+                "disk_alert",
+                "%",
+                "%",
+                limite_disco,
+                {
+                    "diagnostico": "A regressão linear indica taxa de {taxa}% por ciclo na utilização de disco.",
+                    "impacto": "Risco de saturação do volume e impacto na gravação de logs e dados.",
+                    "recomendacao": "Planejar limpeza de arquivos antigos ou expansão de armazenamento."
+                }
+            )
+        }
+
+        saida_ouro = {
+            "registros": dados,
+            "dashboard_predicao": dashboard_predicao
+        }
+
         nome_json = nome_arquivo_local.replace("tratado_", "").replace(".csv", ".json")
         caminho_json = f"/tmp/{nome_json}"
 
         with open(caminho_json, "w", encoding="utf-8") as arquivo:
-            json.dump(dados, arquivo, indent=4, ensure_ascii=False)
+            json.dump(saida_ouro, arquivo, indent=4, ensure_ascii=False)
 
         caminho_s3_ouro = f"ouro/{id_empresa}/{id_servidor}/{nome_json}"
         s3_client.upload_file(caminho_json, bucket, caminho_s3_ouro)
