@@ -66,6 +66,42 @@ def process_function():
     return top_5
 
 
+# TOP 5 PROCESSOS (RAM)
+def process_ram_function():
+    processos_ram = []
+
+    for proc in psutil.process_iter(["pid", "name", "memory_info"]):
+        try:
+            mem_info = proc.info["memory_info"]
+            if mem_info is not None and mem_info.rss > 0:
+                ram_gb = bytes_para_gb(mem_info.rss)
+                processos_ram.append(
+                    {
+                        "PID": proc.info["pid"],
+                        "Nome": proc.info["name"],
+                        "RAM_GB": ram_gb,
+                    }
+                )
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+    processos_ram.sort(key=lambda proc: proc["RAM_GB"], reverse=True)
+
+    top_5_ram = {}
+
+    for i in range(5):
+        if i < len(processos_ram):
+            top_5_ram[f"processo_ram_{i + 1}"] = (
+                f"{processos_ram[i]['Nome']} "
+                f"(PID: {processos_ram[i]['PID']}, "
+                f"RAM: {processos_ram[i]['RAM_GB']:.2f} GB)"
+            )
+        else:
+            top_5_ram[f"processo_ram_{i + 1}"] = ""
+
+    return top_5_ram
+
+
 # TUDO SOBRE CPU
 
 
@@ -207,10 +243,11 @@ for i in range(10):
     disk = disk_functions()
     network = network_functions()
     processos_cpu = process_function()
+    processos_ram = process_ram_function()
     
     date_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
-    # JUNTANDO OS DICIONÁRIOS (Hardware, Rede com Latência e Top 5 Processos de CPU)
+    
     dados = {
         "timestamp": date_time,
         **machine,
@@ -218,10 +255,10 @@ for i in range(10):
         **memory,
         **disk,
         **network,
-        **processos_cpu
+        **processos_cpu,
+        **processos_ram
     }
 
-        # Nota: Usamos date_time_name definido no início para manter o nome do arquivo consistente
         
 
     with open("./" + date_time_name + ".csv", "a", newline="") as csv_file:
