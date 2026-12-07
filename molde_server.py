@@ -148,7 +148,7 @@ def memory_functions():
     return {
         "memory_total_gb": bytes_para_gb(memory.total), #gb
         "memory_percent": memory.percent, #porcentagem
-        "swap_total": swap.total, #bytes
+        "swap_total": bytes_para_gb(swap.total), #gb
         "swap_percent": swap.percent #porcentagem
     }
 
@@ -165,7 +165,7 @@ def disk_functions():
 
     return {
         "disk_usage": usage.percent, #porcentagem
-        "disk_total": usage.total, #bytes
+        "disk_total": bytes_para_gb(usage.total), #gb
         "disk_read_time": io.read_time, #milissegundos
         "disk_write_time": io.write_time #milissegundos
     }
